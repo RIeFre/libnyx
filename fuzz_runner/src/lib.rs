@@ -91,7 +91,7 @@ pub trait FuzzRunner {
 
     fn input_buffer(&mut self) -> &mut [u8];
     fn bitmap_buffer(&self) -> &[u8];
-    fn ijon_max_buffer(&self) -> &[u64];
+    fn ijon_max_buffer(&self) -> Vec<u64>;
     fn set_input_size(&mut self, size: usize);
 
     fn parse_redqueen_data(&self, data: &str) -> RedqueenInfo{
@@ -217,8 +217,14 @@ impl FuzzRunner for QemuProcess {
     fn bitmap_buffer(&self) -> &[u8] {
         self.bitmap
     }
-    fn ijon_max_buffer(&self) -> &[u64] {
-        &self.feedback_data.shared.ijon.max_data
+    fn ijon_max_buffer(&self) -> Vec<u64> {
+        // packed struct field (shared-memory layout): a &[u64] reference
+        // would be unaligned (E0793 hard error on rustc >= 1.87); the
+        // buffer is 256 u64 (2 KiB) and used read-only, so copy it out.
+        unsafe {
+            let p = std::ptr::addr_of!(self.feedback_data.shared.ijon.max_data) as *const u64;
+            std::slice::from_raw_parts(p, 256).to_vec()
+        }
     }
     fn set_input_size(&mut self, _size: usize) {
         //self.payload[4..].copy_from_slice(&(size as u32).to_le_bytes());
